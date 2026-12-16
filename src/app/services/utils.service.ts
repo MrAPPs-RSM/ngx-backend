@@ -124,14 +124,35 @@ export class UtilsService {
         return moment(timestamp).format(format);
     }
 
-    public static isValidURL(str) {
-        const pattern = new RegExp('^(https?:\\/\\/)?' + // protocol
-            '((([a-z\\d]([a-z\\d-]*[a-z\\d])*)\\.?)+[a-z]{2,}|' + // domain name
-            '((\\d{1,3}\\.){3}\\d{1,3}))' + // OR ip (v4) address
-            '(\\:\\d+)?(\\/[-a-z\\d%_.~+]*)*' + // port and path
-            '(\\?[;&a-z\\d%_.~+=-]*)?' + // query string
-            '(\\#[-a-z\\d_]*)?$', 'i'); // fragment locator
-        return pattern.test(str);
+    /**
+     * Valida un URL http/https (protocollo facoltativo) con host = dominio o IPv4.
+     *
+     * Non usa più una regex unica sull'intero URL: la versione precedente aveva quantificatori annidati sul nome
+     * dominio, e quando l'URL non combaciava più avanti (es. parentesi nella query string) andava in backtracking
+     * esponenziale. Con host lunghi come `smesrictvl008.corp.scmgroup.com` bloccava il browser (RESULT_CODE_HUNG).
+     * Ora la struttura la verifica il parser `URL` e sull'host resta solo un controllo lineare.
+     */
+    public static isValidURL(str: unknown): boolean {
+        if (typeof str !== 'string' || str.length === 0 || /\s/.test(str)) {
+            return false;
+        }
+
+        const hasScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(str);
+        if (hasScheme && !/^https?:\/\//i.test(str)) {
+            return false;
+        }
+
+        let url: URL;
+        try {
+            url = new URL(hasScheme ? str : `http://${str}`);
+        } catch {
+            return false;
+        }
+
+        const host = url.hostname;
+        const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+        const isDomain = host.split('.').every(label => /^[a-z\d-]+$/i.test(label)) && /[a-z]{2,}$/i.test(host);
+        return isIpv4 || isDomain;
     }
 
     public static sortByKey(array: any[], key: string): any[] {
